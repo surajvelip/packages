@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Suraj Velip <technicalbean@gmail.com>
+Date: Sat, 14 Nov 2026 00:08:25 +0530
+Subject: [PATCH] smartdns: strip CIDR suffix from LAN IP in stop_main_dns
+
+On DSA-based systems network.lan.ipaddr returns CIDR notation
+(192.168.1.1/24). set_main_dns() already strips the suffix before
+storing '6,$hostip' in dhcp.lan.dhcp_option, but stop_main_dns()
+reads the raw value, so del_list emits '6,192.168.1.1/24', never
+matches the stored option, and the DNS assignment leaks across
+service stops.
+
+Strip the suffix the same way set_main_dns() does so the del_list
+cleanup matches the stored value.
+
+Fixed differently in upstream master (saved dhcp_option state);
+backport for the shipped 48.x releases.
+
+Signed-off-by: Suraj Velip <technicalbean@gmail.com>
+---
+ package/openwrt/files/etc/init.d/smartdns | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+--- a/package/openwrt/files/etc/init.d/smartdns
++++ b/package/openwrt/files/etc/init.d/smartdns
+@@ -142,7 +142,7 @@ stop_main_dns()
+ {
+ 	local norestart="$1"
+-	hostip="$(uci -q get network.lan.ipaddr)"
++	hostip="$(uci -q get network.lan.ipaddr | sed 's/\/.*//g')"
+ 	dnsmasq_port="$(uci -q get dhcp.@dnsmasq[0].port)"
+ 	redir_dns="$(uci -q get dhcp.@dnsmasq[0].old_dns_redirect)"
+ 	[ "$dnsmasq_port" != "0" ] && return
